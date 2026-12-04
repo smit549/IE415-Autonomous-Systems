@@ -252,7 +252,7 @@ def render_annotations(
     cv2.addWeighted(overlay, 0.65, annotated, 0.35, 0, annotated)
 
     detected_count = len(ids) if ids is not None else 0
-    id_list_str = str(sorted([int(i[0]) for i in ids])) if detected_count > 0 else "None"
+    id_list_str = str(sorted([int(i[0]) if hasattr(i, "__len__") else int(i) for i in ids])) if detected_count > 0 else "None"
 
     hud_text_left = f"Frame: {frame_number} | Time: {timestamp_seconds:6.2f}s | FPS: {fps:.1f}"
     hud_text_right = f"Markers ({detected_count}): {id_list_str}"

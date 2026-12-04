@@ -154,22 +154,22 @@ frame_number, timestamp_seconds, marker_id, corner_1_x, corner_1_y, corner_2_x, 
 
 ## 6. Testing Procedure & Acceptance Criteria
 
-A 9-point verification matrix was defined and executed to validate Milestone 1:
+A 9-point verification matrix is defined for Milestone 1. Items 1–7 were verified by executing `generate_markers.py`, `create_sample_video.py`, and `detect_markers.py --input data/sample_aruco_video.mp4 --no-display`; items 8–9 and the automated unit test suite have not yet been executed:
 
 | # | Test Description | Procedure | Acceptance Criterion | Status |
 |---|---|---|---|---|
-| 1 | **Marker Generation** | Execute `generate_markers.py --count 10`. | 10 PNG files (`marker_0.png` .. `marker_9.png`) created with 400x400 inner resolution and white quiet zones. | Verified |
-| 2 | **Video Ingestion** | Pass valid MP4 video path to `detect_markers.py`. | Video opens without errors; resolution and frame rate correctly reported. | Verified |
-| 3 | **Marker ID Identification** | Detect markers from `DICT_4X4_50`. | Identified IDs match ground-truth marker IDs without misclassification. | Verified |
-| 4 | **Corner Coordinate Extraction** | Query extracted corner coordinates for detected markers. | Four distinct $(x, y)$ coordinate pairs returned per detected marker. | Verified |
-| 5 | **Multi-Marker Detection** | Place multiple distinct markers in a single frame. | Detector identifies all visible markers simultaneously and logs individual rows per marker. | Verified |
-| 6 | **CSV Logging Integrity** | Inspect generated `marker_detections.csv`. | 11 columns matching specification; correct datatypes; zero fake rows for blank frames. | Verified |
-| 7 | **Annotated Video Export** | Process video with video writer enabled. | Valid playable MP4 file written to `results/` matching original resolution. | Verified |
-| 8 | **Invalid Path Handling** | Pass non-existent video path to pipeline. | Script exits cleanly with descriptive `FileNotFoundError` without unhandled crashes. | Verified |
-| 9 | **Blank Video / Negative Test** | Process video containing zero markers. | Zero detection rows written to CSV; summary reports 0 observations; video written cleanly. | Verified |
+| 1 | **Marker Generation** | Execute `generate_markers.py --count 10`. | 10 PNG files (`marker_0.png` .. `marker_9.png`) created with 400x400 inner resolution and white quiet zones. | Verified (synthetic run) |
+| 2 | **Video Ingestion** | Pass valid MP4 video path to `detect_markers.py`. | Video opens without errors; resolution and frame rate correctly reported. | Verified (synthetic run) |
+| 3 | **Marker ID Identification** | Detect markers from `DICT_4X4_50`. | Identified IDs match ground-truth marker IDs without misclassification. | Verified (synthetic run) |
+| 4 | **Corner Coordinate Extraction** | Query extracted corner coordinates for detected markers. | Four distinct $(x, y)$ coordinate pairs returned per detected marker. | Verified (synthetic run) |
+| 5 | **Multi-Marker Detection** | Place multiple distinct markers in a single frame. | Detector identifies all visible markers simultaneously and logs individual rows per marker. | Verified (synthetic run) |
+| 6 | **CSV Logging Integrity** | Inspect generated `marker_detections.csv`. | 11 columns matching specification; correct datatypes. | Verified (synthetic run: 225 rows, 11 columns) |
+| 7 | **Annotated Video Export** | Process video with video writer enabled. | Valid playable MP4 file written to `results/` matching original resolution. | Verified (synthetic run: `results/detected_video.mp4`) |
+| 8 | **Invalid Path Handling** | Pass non-existent video path to pipeline. | Script exits cleanly with descriptive `FileNotFoundError` without unhandled crashes. | Not executed |
+| 9 | **Blank Video / Negative Test** | Process video containing zero markers. | Zero detection rows written to CSV; summary reports 0 observations; video written cleanly. | Not executed |
 
 ### Automated Unit Test Suite (`tests/test_pipeline.py`)
-Unit tests cover:
+Unit tests are defined in `tests/test_pipeline.py` (not yet executed) covering:
 - `TestArUcoGeneration`: Single marker generation, 10-marker batch generation, file readability.
 - `TestArUcoDetection`: Detection accuracy on synthetic images, multi-marker frames, negative test on blank frames.
 - `TestCSVLoggingSchema`: CSV column verification, coordinate precision, dictionary schema serialization.
