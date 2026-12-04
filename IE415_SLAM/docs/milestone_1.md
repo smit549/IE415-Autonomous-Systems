@@ -168,6 +168,19 @@ A 9-point verification matrix is defined for Milestone 1. Items 1–7 were verif
 | 8 | **Invalid Path Handling** | Pass non-existent video path to pipeline. | Script exits cleanly with descriptive `FileNotFoundError` without unhandled crashes. | Not executed |
 | 9 | **Blank Video / Negative Test** | Process video containing zero markers. | Zero detection rows written to CSV; summary reports 0 observations; video written cleanly. | Not executed |
 
+### Real-World Video Validation (`data/real_test.MOV`)
+The detection pipeline was executed on a real-world smartphone video (`data/real_test.MOV`, 1080 x 1920 px at 29.98 FPS) using:
+```bash
+python detect_markers.py --input data/real_test.MOV --video_output results/real_test_detected.mp4 --csv_output results/real_test_detections.csv --no-display
+```
+Observed results:
+- **Total frames processed:** 625
+- **Marker observations:** 304
+- **Frames containing markers:** 304 / 625 (48.64%)
+- **Unique marker IDs detected:** `[1]` (1 unique ID)
+- **Processing speed:** 57.5 FPS (10.87 s elapsed)
+- **Outputs generated:** `results/real_test_detections.csv` (304 rows, 11 columns) and `results/real_test_detected.mp4`
+
 ### Automated Unit Test Suite (`tests/test_pipeline.py`)
 Unit tests are defined in `tests/test_pipeline.py` (not yet executed) covering:
 - `TestArUcoGeneration`: Single marker generation, 10-marker batch generation, file readability.
