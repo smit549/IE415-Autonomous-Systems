@@ -1,0 +1,22 @@
+# ==============================================================================
+# IE415: Visual-Inertial SLAM with Fiducial Landmark Anchors
+# Milestone 1: Laptop-Based Video Loading and ArUco Marker Detection Pipeline
+# ==============================================================================
+# Requirements file for Python 3.10+
+#
+# Installation:
+#   pip install -r requirements.txt
+# ==============================================================================
+
+# Core computer vision library including OpenCV ArUco contrib modules
+opencv-contrib-python>=4.8.0.76
+
+# Numerical arrays and linear algebra operations
+numpy>=1.24.0
+
+# Structured tabular data processing and CSV logging
+pandas>=2.0.0
+
+# Automated testing framework
+pytest>=7.4.0
+

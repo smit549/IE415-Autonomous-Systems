@@ -1,0 +1,48 @@
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Python caches & compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Temporary, log & OS files
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.swp
+*.log
+
+# IDE settings
+.vscode/
+.idea/
+
+# Large generated videos, datasets & ROS bags
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.webm
+*.bag
+*.db3
+
+# Generated data, marker images & pipeline outputs (keep folder READMEs)
+IE415_SLAM/data/*
+!IE415_SLAM/data/README.md
+
+IE415_SLAM/markers/*
+!IE415_SLAM/markers/README.md
+
+IE415_SLAM/results/*
+!IE415_SLAM/results/README.md
+
