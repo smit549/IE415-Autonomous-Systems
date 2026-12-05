@@ -243,6 +243,7 @@ def run_slam_pipeline(
     dict_name: str = "DICT_4X4_50",
     marker_size: float = 0.093,
     max_reproj_err_px: float = 6.5,
+    min_confirm_obs: int = 5,
 ) -> Dict[str, Any]:
     """Run M6 landmark-anchored SLAM on baseline VIO and synchronized camera frames."""
     k_mat, dist_coeffs, calib_meta = load_calibration(calib_path)
@@ -350,6 +351,7 @@ def run_slam_pipeline(
         vio_se3.append(_make_se3(r_v, t_v))
 
     landmark_map: Dict[int, Dict[str, Any]] = {}
+    candidate_landmarks: Dict[int, List[Dict[str, Any]]] = {}
     if anchor_idx is not None and anchor_obs is not None:
         anchor_id = anchor_obs["marker_id"]
         landmark_map[anchor_id] = {
@@ -473,24 +475,37 @@ def run_slam_pipeline(
                     landmark_map[mid]["reproj_errors"].append(reproj_err)
                     frames_since_marker = 0
 
-                # Register any newly seen unmapped markers in the same frame
+                # Track unconfirmed marker candidates; promote only after min_confirm_obs consistent observations
                 for o in rel_obs:
-                    if o["marker_id"] not in landmark_map:
-                        T_wm_new = T_wc_slam @ o["T_cm"]
-                        landmark_map[o["marker_id"]] = {
-                            "marker_id": o["marker_id"],
-                            "T_wm": T_wm_new,
-                            "observations": 1,
-                            "reproj_errors": [o["reproj_err_px"]],
-                            "initialized_frame": f_idx,
-                            "provenance": "slam_pose_propagated",
-                        }
-                        if active_mid == -1:
-                            active_mid = o["marker_id"]
-                            reproj_err = o["reproj_err_px"]
-                            T_wc_slam = T_pred
-                            status = "NEW_LANDMARK_INIT"
-                            frames_since_marker = 0
+                    cid = o["marker_id"]
+                    if cid in landmark_map:
+                        continue
+                    T_wm_cand = T_wc_slam @ o["T_cm"]
+                    cand_list = candidate_landmarks.setdefault(cid, [])
+                    cand_list.append({
+                        "frame_index": f_idx,
+                        "T_wm": T_wm_cand,
+                        "pos": T_wm_cand[:3, 3].copy(),
+                        "reproj_err_px": o["reproj_err_px"],
+                    })
+                    if len(cand_list) >= min_confirm_obs:
+                        recent_pos = np.array([c["pos"] for c in cand_list[-min_confirm_obs:]])
+                        spread = float(np.max(np.linalg.norm(recent_pos - np.mean(recent_pos, axis=0), axis=1)))
+                        if spread <= 0.15:
+                            landmark_map[cid] = {
+                                "marker_id": cid,
+                                "T_wm": T_wm_cand,
+                                "observations": len(cand_list),
+                                "reproj_errors": [c["reproj_err_px"] for c in cand_list],
+                                "initialized_frame": f_idx,
+                                "provenance": f"confirmed_{min_confirm_obs}_obs",
+                            }
+                            if active_mid == -1:
+                                active_mid = cid
+                                reproj_err = o["reproj_err_px"]
+                                T_wc_slam = T_pred
+                                status = "NEW_LANDMARK_INIT"
+                                frames_since_marker = 0
             else:
                 T_wc_slam = T_pred
                 if not in_loss_interval:
@@ -621,10 +636,22 @@ def run_slam_pipeline(
     marker_frames = int(slam_df["marker_visible"].sum())
     res_vals = slam_df["marker_residual_m"].dropna().to_numpy(dtype=float)
 
+    unconfirmed_summary = {
+        str(cid): {
+            "marker_id": cid,
+            "observations": len(cands),
+            "frames": [c["frame_index"] for c in cands],
+            "status": "unconfirmed",
+        }
+        for cid, cands in sorted(candidate_landmarks.items())
+        if cid not in landmark_map
+    }
+
     summary: Dict[str, Any] = {
         "frames_processed": int(len(slam_df)),
         "dictionary": dict_name,
         "marker_size_m": marker_size,
+        "min_confirm_obs": min_confirm_obs,
         "calibration_file": str(calib_path),
         "calibration_rms_px": calib_meta.get("rms_reprojection_error"),
         "raw_marker_observations": raw_marker_obs,
@@ -633,6 +660,7 @@ def run_slam_pipeline(
         "marker_detection_frames": marker_frames,
         "marker_coverage_pct": round((marker_frames / len(slam_df) * 100.0) if len(slam_df) > 0 else 0.0, 2),
         "unique_landmarks": sorted(list(landmark_map.keys())),
+        "unconfirmed_marker_candidates": unconfirmed_summary,
         "correction_event_count": corr_count,
         "relocalization_count": reloc_count,
         "mean_correction_mag_m": round(float(np.mean(correction_mags)), 6) if correction_mags else 0.0,
@@ -729,3 +757,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

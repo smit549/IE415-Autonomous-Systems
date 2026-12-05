@@ -351,7 +351,26 @@ Generated outputs in `results/`: `slam_trajectory.csv`, `landmark_map.json`, `tr
 
 ---
 
-## 16. Running Automated Tests
+## 16. Milestone 7: Interactive Offline SLAM Demonstration (`demo.py`)
+
+Launch the offline desktop playback interface (1280×720 OpenCV window showing recorded camera frames + progressive baseline VIO vs. SLAM trajectory comparison):
+
+```bash
+cd IE415_SLAM
+./venv/bin/python demo.py
+```
+
+Process a new compatible Sensor Logger ZIP into isolated `data/<run_name>/` and `results/<run_name>/` directories (preserving existing `results/`) and launch playback:
+
+```bash
+./venv/bin/python demo.py --process_zip data/new_session.zip --run_name new_session --calib calibration/iphone16_sensor_calib.json --marker_size 0.093
+```
+
+**Controls:** `Space`/`P` (Play/Pause), `R` (Restart), `+`/`-` (Speed `0.25x`–`4.0x`), `N` (Step 1 frame while paused), `Q`/`ESC` (Quit).
+
+---
+
+## 17. Running Automated Tests
 
 To run the automated test suite and verify marker generation, detection logic, CSV schema, and error handling:
 
@@ -365,7 +384,7 @@ pytest -v
 
 ---
 
-## 17. Academic Roadmap & Future Milestones
+## 18. Academic Roadmap & Future Milestones
 
 | Milestone | Title | Focus Areas |
 |---|---|---|
