@@ -307,7 +307,23 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 ---
 
-## 13. Running Automated Tests
+## 13. Milestone 4: Camera–IMU Synchronization (`prepare_dataset.py`)
+
+Extract a Sensor Logger VIO ZIP export (`data/iphone16_vio.zip`), normalize camera and IMU timestamps to a common relative origin, interpolate IMU streams onto camera frames, preserve full-rate IMU logs, and reconstruct an MP4 video at the measured camera frame rate:
+
+```bash
+python prepare_dataset.py --zip_path data/iphone16_vio.zip --extract_dir data/iphone16_vio --results_dir results
+```
+
+Generated outputs in `results/`:
+- `synchronized_data.csv` — Chronologically sorted camera frames with interpolated accelerometer, gyroscope, gravity, and orientation values.
+- `imu_data.csv` — Full-rate (~100 Hz) IMU dataset with original and normalized timestamps.
+- `iphone16_vio_video.mp4` — Reconstructed video at the measured camera sampling rate.
+- `dataset_summary.json` — Frame/sample counts, sampling rates, overlap, max camera gap, and resolution.
+
+---
+
+## 14. Running Automated Tests
 
 To run the automated test suite and verify marker generation, detection logic, CSV schema, and error handling:
 
@@ -321,7 +337,7 @@ pytest -v
 
 ---
 
-## 14. Academic Roadmap & Future Milestones
+## 15. Academic Roadmap & Future Milestones
 
 | Milestone | Title | Focus Areas |
 |---|---|---|
