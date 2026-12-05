@@ -47,6 +47,9 @@ except ImportError as err:
     print("    pip install -r requirements.txt\n")
     sys.exit(1)
 
+from calibrate_camera import load_calibration
+from plot_trajectory import generate_trajectory_plot
+
 
 # Dictionary mappings
 ARUCO_DICTIONARY_MAP = {
@@ -73,6 +76,20 @@ CSV_COLUMNS = [
     "corner_3_y",
     "corner_4_x",
     "corner_4_y",
+]
+
+# Extended CSV columns when Milestone 2 3D pose estimation is enabled
+POSE_CSV_COLUMNS = CSV_COLUMNS + [
+    "tvec_x",
+    "tvec_y",
+    "tvec_z",
+    "rvec_x",
+    "rvec_y",
+    "rvec_z",
+    "cam_pos_x",
+    "cam_pos_y",
+    "cam_pos_z",
+    "distance_m",
 ]
 
 
@@ -150,12 +167,90 @@ def detect_markers_in_frame(
     return corners, ids
 
 
+def estimate_marker_poses(
+    corners: List[np.ndarray],
+    ids: Optional[np.ndarray],
+    marker_size: float,
+    camera_matrix: np.ndarray,
+    dist_coeffs: np.ndarray,
+) -> List[Optional[Dict[str, Any]]]:
+    """
+    Estimate 3D pose (rvec, tvec, camera position in marker frame, distance)
+    for each detected ArUco marker using cv2.solvePnP.
+    """
+    if ids is None or len(ids) == 0:
+        return []
+    if marker_size <= 0:
+        raise ValueError("marker_size must be positive (in meters).")
+
+    half = float(marker_size) / 2.0
+    # Matches OpenCV ArUco clockwise corner order: TL, TR, BR, BL
+    obj_points = np.array(
+        [
+            [-half, half, 0.0],
+            [half, half, 0.0],
+            [half, -half, 0.0],
+            [-half, -half, 0.0],
+        ],
+        dtype=np.float32,
+    )
+    pnp_flag = getattr(cv2, "SOLVEPNP_IPPE_SQUARE", cv2.SOLVEPNP_ITERATIVE)
+
+    poses: List[Optional[Dict[str, Any]]] = []
+    for i in range(len(ids)):
+        marker_corners = corners[i]
+        pts = marker_corners[0] if marker_corners.ndim == 3 else marker_corners
+        img_points = np.asarray(pts, dtype=np.float32).reshape(4, 2)
+
+        ok, rvec, tvec = cv2.solvePnP(
+            obj_points, img_points, camera_matrix, dist_coeffs, flags=pnp_flag
+        )
+        if not ok and pnp_flag != cv2.SOLVEPNP_ITERATIVE:
+            ok, rvec, tvec = cv2.solvePnP(
+                obj_points,
+                img_points,
+                camera_matrix,
+                dist_coeffs,
+                flags=cv2.SOLVEPNP_ITERATIVE,
+            )
+
+        if not ok:
+            poses.append(None)
+            continue
+
+        rot_mat, _ = cv2.Rodrigues(rvec)
+        cam_pos = (-rot_mat.T @ tvec).reshape(3)
+        t_flat = tvec.reshape(3)
+        r_flat = rvec.reshape(3)
+        distance = float(np.linalg.norm(t_flat))
+
+        poses.append(
+            {
+                "rvec": rvec,
+                "tvec": tvec,
+                "tvec_x": round(float(t_flat[0]), 6),
+                "tvec_y": round(float(t_flat[1]), 6),
+                "tvec_z": round(float(t_flat[2]), 6),
+                "rvec_x": round(float(r_flat[0]), 6),
+                "rvec_y": round(float(r_flat[1]), 6),
+                "rvec_z": round(float(r_flat[2]), 6),
+                "cam_pos_x": round(float(cam_pos[0]), 6),
+                "cam_pos_y": round(float(cam_pos[1]), 6),
+                "cam_pos_z": round(float(cam_pos[2]), 6),
+                "distance_m": round(distance, 6),
+            }
+        )
+
+    return poses
+
+
 def extract_marker_observations(
     frame_number: int,
     timestamp_seconds: float,
     corners: List[np.ndarray],
     ids: Optional[np.ndarray],
-) -> List[Dict[str, Union[int, float]]]:
+    poses: Optional[List[Optional[Dict[str, Any]]]] = None,
+) -> List[Dict[str, Union[int, float, str]]]:
     """
     Format detected marker corners into standardized observation dictionary rows.
 
@@ -189,7 +284,7 @@ def extract_marker_observations(
         else:
             pts = marker_corners
 
-        row: Dict[str, Union[int, float]] = {
+        row: Dict[str, Union[int, float, str]] = {
             "frame_number": int(frame_number),
             "timestamp_seconds": round(float(timestamp_seconds), 4),
             "marker_id": marker_id,
@@ -202,6 +297,24 @@ def extract_marker_observations(
             "corner_4_x": round(float(pts[3][0]), 2),
             "corner_4_y": round(float(pts[3][1]), 2),
         }
+        if poses is not None:
+            pose = poses[i] if i < len(poses) else None
+            if pose is not None:
+                for key in (
+                    "tvec_x", "tvec_y", "tvec_z",
+                    "rvec_x", "rvec_y", "rvec_z",
+                    "cam_pos_x", "cam_pos_y", "cam_pos_z",
+                    "distance_m",
+                ):
+                    row[key] = pose[key]
+            else:
+                for key in (
+                    "tvec_x", "tvec_y", "tvec_z",
+                    "rvec_x", "rvec_y", "rvec_z",
+                    "cam_pos_x", "cam_pos_y", "cam_pos_z",
+                    "distance_m",
+                ):
+                    row[key] = ""
         observations.append(row)
 
     return observations
@@ -214,6 +327,10 @@ def render_annotations(
     frame_number: int,
     timestamp_seconds: float,
     fps: float,
+    poses: Optional[List[Optional[Dict[str, Any]]]] = None,
+    camera_matrix: Optional[np.ndarray] = None,
+    dist_coeffs: Optional[np.ndarray] = None,
+    marker_size: float = 0.10,
 ) -> np.ndarray:
     """
     Draw marker boundaries, corner indicators, ID badges, and HUD overlay on frame.
@@ -242,6 +359,35 @@ def render_annotations(
             c1_x, c1_y = int(round(pts[0][0])), int(round(pts[0][1]))
             # Red circle on top-left corner indicates origin for 3D pose in Milestone 2
             cv2.circle(annotated, (c1_x, c1_y), 4, (0, 0, 255), -1, cv2.LINE_AA)
+
+            # Draw 3D XYZ coordinate axes when calibrated pose is available
+            if (
+                poses is not None
+                and camera_matrix is not None
+                and dist_coeffs is not None
+                and i < len(poses)
+                and poses[i] is not None
+            ):
+                pose = poses[i]
+                cv2.drawFrameAxes(
+                    annotated,
+                    camera_matrix,
+                    dist_coeffs,
+                    pose["rvec"],
+                    pose["tvec"],
+                    float(marker_size) * 0.5,
+                    2,
+                )
+                cv2.putText(
+                    annotated,
+                    f"d={pose['distance_m']:.2f}m",
+                    (c1_x, max(54, c1_y - 10)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.5,
+                    (0, 255, 255),
+                    1,
+                    cv2.LINE_AA,
+                )
 
     # Render a modern, professional Heads-Up Display (HUD) banner at top
     h, w = annotated.shape[:2]
@@ -389,6 +535,10 @@ def process_video_pipeline(
     dict_name: str = "DICT_4X4_50",
     display: bool = True,
     save_video: bool = True,
+    calibration_path: Optional[Path] = None,
+    marker_size: float = 0.10,
+    plot_output_path: Optional[Path] = None,
+    plot_marker_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Execute full video loading, ArUco marker detection, CSV logging, and video export.
@@ -404,8 +554,14 @@ def process_video_pipeline(
     Returns:
         Summary dictionary with execution statistics.
     """
-    # 1. Initialize ArUco detector
+    # 1. Initialize ArUco detector and optional Milestone 2 camera calibration
     detector, dictionary, detector_params = init_aruco_detector(dict_name)
+
+    camera_matrix: Optional[np.ndarray] = None
+    dist_coeffs: Optional[np.ndarray] = None
+    pose_enabled = calibration_path is not None
+    if calibration_path is not None:
+        camera_matrix, dist_coeffs, _ = load_calibration(calibration_path)
 
     # 2. Open input video or camera stream
     cap, is_webcam, source_desc = open_video_source(input_source)
@@ -432,6 +588,11 @@ def process_video_pipeline(
     print(f"  CSV Output File    : {csv_output_path.resolve()}")
     if save_video and video_output_path:
         print(f"  Video Output File  : {video_output_path.resolve()}")
+    if pose_enabled:
+        print(f"  3D Pose Estimation : Enabled (marker_size={marker_size:.4f} m)")
+        print(f"  Calibration File   : {calibration_path.resolve()}")
+        if plot_output_path is not None:
+            print(f"  Trajectory Plot    : {plot_output_path.resolve()}")
     print("=" * 65 + "\n")
 
     # 4. Initialize VideoWriter if requested
@@ -476,6 +637,17 @@ def process_video_pipeline(
                 detector_params=detector_params,
             )
 
+            # Optional Milestone 2 3D pose estimation
+            frame_poses = None
+            if pose_enabled and camera_matrix is not None and dist_coeffs is not None:
+                frame_poses = estimate_marker_poses(
+                    corners=corners,
+                    ids=ids,
+                    marker_size=marker_size,
+                    camera_matrix=camera_matrix,
+                    dist_coeffs=dist_coeffs,
+                )
+
             # Log observations
             if ids is not None and len(ids) > 0:
                 frame_observations = extract_marker_observations(
@@ -483,6 +655,7 @@ def process_video_pipeline(
                     timestamp_seconds=timestamp_seconds,
                     corners=corners,
                     ids=ids,
+                    poses=frame_poses,
                 )
                 csv_rows.extend(frame_observations)
                 total_observations += len(frame_observations)
@@ -499,6 +672,10 @@ def process_video_pipeline(
                 frame_number=total_frames_processed,
                 timestamp_seconds=timestamp_seconds,
                 fps=fps,
+                poses=frame_poses,
+                camera_matrix=camera_matrix,
+                dist_coeffs=dist_coeffs,
+                marker_size=marker_size,
             )
 
             # Write annotated frame to output video file
@@ -542,12 +719,26 @@ def process_video_pipeline(
     elapsed_wall_time = time.time() - start_wall_time
 
     # 5. Save observations to CSV file
+    active_columns = POSE_CSV_COLUMNS if pose_enabled else CSV_COLUMNS
     csv_output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(csv_output_path, mode="w", newline="", encoding="utf-8") as csv_file:
-        writer_obj = csv.DictWriter(csv_file, fieldnames=CSV_COLUMNS)
+        writer_obj = csv.DictWriter(csv_file, fieldnames=active_columns)
         writer_obj.writeheader()
         if csv_rows:
             writer_obj.writerows(csv_rows)
+
+    saved_plot_path: Optional[str] = None
+    if pose_enabled and plot_output_path is not None and total_observations > 0:
+        try:
+            saved_plot = generate_trajectory_plot(
+                csv_path=csv_output_path,
+                output_path=plot_output_path,
+                marker_id=plot_marker_id,
+                total_frames=total_frames_processed,
+            )
+            saved_plot_path = str(saved_plot.resolve())
+        except Exception as plot_exc:
+            print(f"[WARNING] Could not generate trajectory plot: {plot_exc}")
 
     sorted_unique_ids = sorted(list(unique_ids_detected))
 
@@ -575,6 +766,7 @@ def process_video_pipeline(
         "unique_marker_ids": sorted_unique_ids,
         "csv_path": str(csv_output_path.resolve()),
         "video_path": str(video_output_path.resolve()) if (save_video and video_output_path) else None,
+        "plot_path": saved_plot_path,
         "elapsed_time": elapsed_wall_time,
     }
 
@@ -630,6 +822,37 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Do not save the annotated output video file (faster processing).",
     )
+    parser.add_argument(
+        "--calibration",
+        "-c",
+        type=str,
+        default=None,
+        help="Path to camera calibration file (.json or .npz) to enable Milestone 2 3D pose estimation.",
+    )
+    parser.add_argument(
+        "--marker_size",
+        "-s",
+        type=float,
+        default=0.10,
+        help="Physical side length of the ArUco marker in meters (used with --calibration).",
+    )
+    parser.add_argument(
+        "--plot_output",
+        type=str,
+        default="results/camera_trajectory.png",
+        help="Path to save the camera trajectory PNG plot (when --calibration is enabled).",
+    )
+    parser.add_argument(
+        "--no-plot",
+        action="store_true",
+        help="Disable automatic camera trajectory plot generation in pose mode.",
+    )
+    parser.add_argument(
+        "--plot_marker_id",
+        type=int,
+        default=None,
+        help="Fixed marker ID to plot in camera trajectory (defaults to most observed).",
+    )
     return parser
 
 
@@ -660,6 +883,17 @@ def main() -> None:
             in_path = Path(args.input)
             input_source = str((script_dir / in_path).resolve()) if not in_path.is_absolute() else str(in_path)
 
+    calib_path: Optional[Path] = None
+    plot_out: Optional[Path] = None
+    if args.calibration:
+        calib_path = Path(args.calibration)
+        if not calib_path.is_absolute():
+            calib_path = script_dir / calib_path
+        if not args.no_plot:
+            plot_out = Path(args.plot_output)
+            if not plot_out.is_absolute():
+                plot_out = script_dir / plot_out
+
     try:
         process_video_pipeline(
             input_source=input_source,
@@ -668,6 +902,10 @@ def main() -> None:
             dict_name=args.dict,
             display=not args.no_display,
             save_video=not args.no_save_video,
+            calibration_path=calib_path,
+            marker_size=args.marker_size,
+            plot_output_path=plot_out,
+            plot_marker_id=args.plot_marker_id,
         )
     except FileNotFoundError as fnf_err:
         print(f"\n[ERROR] File Error: {fnf_err}")
