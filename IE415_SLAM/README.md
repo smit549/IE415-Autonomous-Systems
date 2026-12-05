@@ -339,7 +339,19 @@ Generated outputs in `results/`: `vio_trajectory.csv`, `vio_trajectory.png`, `vi
 
 ---
 
-## 15. Running Automated Tests
+## 15. Milestone 6: Fiducial Landmark Anchoring & Relocalization (`run_slam.py`)
+
+Run landmark-anchored drift correction and relocalization on top of the M5 VIO trajectory using `DICT_4X4_50` ArUco markers (`0.093 m`):
+
+```bash
+python run_slam.py --data_dir data/iphone16_vio --sync_csv results/synchronized_data.csv --vio_csv results/vio_trajectory.csv --calib calibration/iphone16_sensor_calib.json --marker_size 0.093 --results_dir results
+```
+
+Generated outputs in `results/`: `slam_trajectory.csv`, `landmark_map.json`, `trajectory_comparison.png`, `slam_demo.mp4`, and `slam_summary.json`.
+
+---
+
+## 16. Running Automated Tests
 
 To run the automated test suite and verify marker generation, detection logic, CSV schema, and error handling:
 
@@ -353,7 +365,7 @@ pytest -v
 
 ---
 
-## 16. Academic Roadmap & Future Milestones
+## 17. Academic Roadmap & Future Milestones
 
 | Milestone | Title | Focus Areas |
 |---|---|---|
