@@ -24,6 +24,7 @@ import argparse
 import glob
 import json
 import sys
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -95,6 +96,37 @@ def collect_frames_from_images(images_spec: str) -> List[Tuple[str, np.ndarray]]
     return frames
 
 
+def collect_frames_from_zip(
+    zip_path: Path,
+    frame_step: int = 10,
+    max_frames: Optional[int] = 60,
+) -> List[Tuple[str, np.ndarray]]:
+    """Sample image frames at regular intervals from a Sensor Logger calibration ZIP."""
+    if not zip_path.exists():
+        raise FileNotFoundError(f"Calibration ZIP not found: {zip_path.resolve()}")
+
+    frames: List[Tuple[str, np.ndarray]] = []
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        img_names = sorted(
+            n for n in zf.namelist()
+            if Path(n).suffix.lower() in SUPPORTED_IMAGE_EXTS
+        )
+        if not img_names:
+            raise FileNotFoundError(f"No calibration images found inside ZIP: {zip_path}")
+
+        step = max(1, frame_step)
+        for idx in range(0, len(img_names), step):
+            name = img_names[idx]
+            data = np.frombuffer(zf.read(name), dtype=np.uint8)
+            img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+            if img is not None:
+                frames.append((Path(name).name, img))
+                if max_frames is not None and len(frames) >= max_frames:
+                    break
+
+    return frames
+
+
 def collect_frames_from_video(
     video_path: Path,
     frame_step: int = 15,
@@ -122,6 +154,37 @@ def collect_frames_from_video(
             frame_idx += 1
     finally:
         cap.release()
+
+    return frames
+
+
+def collect_frames_from_zip(
+    zip_path: Path,
+    frame_step: int = 10,
+    max_frames: Optional[int] = 60,
+) -> List[Tuple[str, np.ndarray]]:
+    """Sample image frames at regular intervals from a Sensor Logger calibration ZIP."""
+    if not zip_path.exists():
+        raise FileNotFoundError(f"Calibration ZIP not found: {zip_path.resolve()}")
+
+    frames: List[Tuple[str, np.ndarray]] = []
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        img_names = sorted(
+            n for n in zf.namelist()
+            if Path(n).suffix.lower() in SUPPORTED_IMAGE_EXTS
+        )
+        if not img_names:
+            raise FileNotFoundError(f"No calibration images found inside ZIP: {zip_path}")
+
+        step = max(1, frame_step)
+        for idx in range(0, len(img_names), step):
+            name = img_names[idx]
+            data = np.frombuffer(zf.read(name), dtype=np.uint8)
+            img = cv2.imdecode(data, cv2.IMREAD_COLOR)
+            if img is not None:
+                frames.append((Path(name).name, img))
+                if max_frames is not None and len(frames) >= max_frames:
+                    break
 
     return frames
 
@@ -254,6 +317,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=str,
         help="Path to recorded checkerboard calibration video (.MOV, .mp4, .avi).",
     )
+    src.add_argument(
+        "--zip",
+        type=str,
+        help="Path to Sensor Logger calibration ZIP containing JPEG images.",
+    )
     parser.add_argument(
         "--cols",
         type=int,
@@ -313,6 +381,13 @@ def main() -> None:
                 if candidate.exists() or glob.glob(str(candidate)):
                     img_spec = str(candidate)
             frames = collect_frames_from_images(img_spec)
+        elif args.zip:
+            zip_path = Path(args.zip)
+            if not zip_path.is_absolute():
+                zip_path = script_dir / zip_path
+            frames = collect_frames_from_zip(
+                zip_path, frame_step=args.frame_step, max_frames=args.max_frames
+            )
         else:
             vid_path = Path(args.video)
             if not vid_path.is_absolute():

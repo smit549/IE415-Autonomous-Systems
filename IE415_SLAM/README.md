@@ -323,7 +323,23 @@ Generated outputs in `results/`:
 
 ---
 
-## 14. Running Automated Tests
+## 14. Milestone 5: Sensor Logger Calibration & Continuous VIO (`run_vio.py`)
+
+Calibrate directly from a Sensor Logger calibration ZIP (`1188x2112` images) and run the lightweight offline visual-inertial odometry prototype:
+
+```bash
+# 1. Calibrate from Sensor Logger ZIP
+python calibrate_camera.py --zip data/iphone16_sensor_calib.zip --cols 9 --rows 6 --square_size 0.012 --frame_step 8 --max_frames 65 --output calibration/iphone16_sensor_calib.json
+
+# 2. Run continuous VIO trajectory estimation (without ArUco landmark corrections)
+python run_vio.py --data_dir data/iphone16_vio --sync_csv results/synchronized_data.csv --imu_csv results/imu_data.csv --calib calibration/iphone16_sensor_calib.json --results_dir results
+```
+
+Generated outputs in `results/`: `vio_trajectory.csv`, `vio_trajectory.png`, `vio_tracking.mp4`, and `vio_summary.json`.
+
+---
+
+## 15. Running Automated Tests
 
 To run the automated test suite and verify marker generation, detection logic, CSV schema, and error handling:
 
@@ -337,7 +353,7 @@ pytest -v
 
 ---
 
-## 15. Academic Roadmap & Future Milestones
+## 16. Academic Roadmap & Future Milestones
 
 | Milestone | Title | Focus Areas |
 |---|---|---|
