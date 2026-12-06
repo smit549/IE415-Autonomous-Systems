@@ -1,0 +1,20 @@
+{
+  "1": {
+    "marker_id": 1,
+    "position_w_m": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "orientation_w_quat": [
+      1.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "observations": 325,
+    "mean_reproj_err_px": 3.652,
+    "initialized_frame": 0,
+    "provenance": "anchor_origin"
+  }
+}

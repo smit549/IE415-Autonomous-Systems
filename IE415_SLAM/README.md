@@ -1,8 +1,10 @@
-# Visual-Inertial SLAM with Fiducial Landmark Anchors
+# Visual–Inertial SLAM with Fiducial Landmark Anchors
 
-**Course Project:** IE415 Autonomous Systems / Robotics  
-**System Architecture:** Phone-Laptop Hybrid Architecture  
-**Current Phase:** Milestone 1 — Laptop-Based Video Loading and ArUco Marker Detection Pipeline
+**Course:** IE415 — Control of Autonomous Systems  
+**Institute:** DAU  
+**Group:** 3  
+**Members:** Smit Parmar (202301013), Priyam Vaishnav (202401490)  
+**Status:** Milestone 8 — Complete Offline VIO + Landmark SLAM Evaluation & Demo
 
 ---
 
@@ -370,7 +372,34 @@ Process a new compatible Sensor Logger ZIP into isolated `data/<run_name>/` and 
 
 ---
 
-## 17. Running Automated Tests
+## 17. Milestone 8: Consolidated Multi-Experiment Evaluation (`evaluate_experiments.py`)
+
+Run consolidated evaluation across all available Sensor Logger datasets (`calibration/iphone16_sensor_calib.json`, `marker_size = 0.093 m`):
+
+```bash
+cd IE415_SLAM
+./venv/bin/python evaluate_experiments.py
+```
+
+### Quantitative Results Table
+
+| Experiment | Status | Frames | Cam FPS | IMU Hz | Marker Cov. | Track Cov. | Reloc. | Corr. | Base Path (m) | SLAM Path (m) | Base Disp (m) | SLAM Disp (m) | Mean Reproj (px) | Closed-Loop Err (m) | Nominal Reference |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `iphone16_vio` | PROCESSED | 623 | 26.31 | 100.21 | 52.33% | 99.52% | 15 | 242 | 0.6131 | 2.2662 | 0.0893 | 0.0204 | 3.652 | — | Baseline mixed handheld |
+| `test_linear` | PROCESSED | 524 | 26.07 | 100.23 | 4.39% | 99.81% | 8 | 11 | 0.1370 | 0.2588 | 0.0744 | 0.0596 | 1.718 | — | Nominal 0.30 m linear (unconfirmed GT) |
+| `test_loop` | PROCESSED | 370 | 11.34 | 100.23 | 27.57% | 94.59% | 4 | 42 | 1.2473 | 2.0452 | 0.5349 | 0.0965 | 2.711 | 0.0965 | Nominal 0.30 × 0.20 m loop (unconfirmed GT) |
+| `test_repeat` | MISSING_DATASET | — | — | — | — | — | — | — | — | — | — | — | — | — | Repeatability sequence (`test_repeat.zip` absent) |
+| `test_challenging` | MISSING_DATASET | — | — | — | — | — | — | — | — | — | — | — | — | — | Challenging sequence (`test_challenging.zip` absent) |
+
+### Known Technical Limitations
+1. **Missing Datasets:** `test_repeat.zip` and `test_challenging.zip` were not present in `data/`, so repeatability and challenging-condition evaluations remain incomplete.
+2. **Calibration Quality:** `iphone16_sensor_calib.json` has `3.076 px` RMS reprojection error (`> 1.0 px`), affecting `solvePnP` accuracy and outlier rejection.
+3. **Unobservable Scale & Assumed Extrinsics:** Monocular VIO uses assumed `R_cam_imu = diag(1, -1, -1)` with zero lever arm and gravity-removed accelerometer step scaling; `0.30 m` linear and `0.30 × 0.20 m` loop references are nominal only (no independent ground truth).
+4. **Irregular Camera Frame Rates:** `test_loop` averaged `11.34 FPS` and `iphone16_vio` had a `0.931 s` max gap, requiring IMU propagation across visual dropouts.
+
+---
+
+## 18. Running Automated Tests
 
 To run the automated test suite and verify marker generation, detection logic, CSV schema, and error handling:
 
@@ -384,7 +413,7 @@ pytest -v
 
 ---
 
-## 18. Academic Roadmap & Future Milestones
+## 19. Academic Roadmap & Future Milestones
 
 | Milestone | Title | Focus Areas |
 |---|---|---|
