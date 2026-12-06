@@ -3,7 +3,7 @@
 **Course:** IE415 — Control of Autonomous Systems  
 **Institute:** DAU  
 **Group:** 3  
-**Members:** Smit Parmar (202301013), Priyam Vaishnav (202401490)  
+**Members:** Smit Parmar (202301013), Priyam Vaishnav (202401490), Harshul Parikh (202401442)  
 **Status:** Milestone 8 — Complete Offline VIO + Landmark SLAM Evaluation & Demo
 
 ---
